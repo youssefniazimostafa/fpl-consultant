@@ -1,6 +1,6 @@
 {
   "gameweek": 13,
-  "frozen_at": "2026-11-30T23:04:39.608363+00:00",
+  "frozen_at": "2026-12-01T05:25:07.285860+00:00",
   "action": "transfer",
   "starting_xi": [
     {
@@ -39,18 +39,18 @@
       "position": "MID"
     },
     {
-      "player_id": 154,
-      "web_name": "Palmer",
-      "position": "MID"
-    },
-    {
-      "player_id": 453,
-      "web_name": "Barnes",
+      "player_id": 480,
+      "web_name": "Gibbs-White",
       "position": "MID"
     },
     {
       "player_id": 166,
       "web_name": "N.Jackson",
+      "position": "FWD"
+    },
+    {
+      "player_id": 346,
+      "web_name": "Calvert-Lewin",
       "position": "FWD"
     },
     {
@@ -71,18 +71,18 @@
       "position": "DEF"
     },
     {
-      "player_id": 346,
-      "web_name": "Calvert-Lewin",
-      "position": "FWD"
-    },
-    {
       "player_id": 259,
       "web_name": "Diop",
       "position": "DEF"
+    },
+    {
+      "player_id": 212,
+      "web_name": "Hughes",
+      "position": "MID"
     }
   ],
-  "captain_id": 453,
-  "captain_name": "Barnes",
+  "captain_id": 362,
+  "captain_name": "Jacquet",
   "vice_captain_id": 40,
   "vice_captain_name": "Rogers",
   "transfers_in": [
@@ -92,8 +92,8 @@
       "position": "DEF"
     },
     {
-      "player_id": 453,
-      "web_name": "Barnes",
+      "player_id": 480,
+      "web_name": "Gibbs-White",
       "position": "MID"
     }
   ],
@@ -104,8 +104,8 @@
       "position": "DEF"
     },
     {
-      "player_id": 212,
-      "web_name": "Hughes",
+      "player_id": 154,
+      "web_name": "Palmer",
       "position": "MID"
     }
   ],
