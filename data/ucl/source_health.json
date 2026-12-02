@@ -1,34 +1,34 @@
 {
   "constraints_90": {
     "status": "ok",
-    "fetched_at": "2026-12-01T08:03:50+00:00",
+    "fetched_at": "2026-12-02T14:43:23+00:00",
     "error": null,
     "path": "constraints/constraints_90.json"
   },
   "fixtures_90": {
     "status": "ok",
-    "fetched_at": "2026-12-01T08:03:51+00:00",
+    "fetched_at": "2026-12-02T14:43:24+00:00",
     "error": null,
     "path": "fixtures/fixtures_90_en.json"
   },
   "players_90": {
     "status": "ok",
-    "fetched_at": "2026-12-01T08:03:53+00:00",
+    "fetched_at": "2026-12-02T14:43:26+00:00",
     "error": null,
     "path": "players/players_90_en_6.json"
   },
   "popupstats_90": {
     "status": "ok",
-    "fetched_at": "2026-12-01T08:03:53+00:00",
+    "fetched_at": "2026-12-02T14:43:26+00:00",
     "error": null,
     "fetched": 0
   },
   "domestic": {
     "status": "ok",
-    "fetched_at": "2026-12-01T08:04:11+00:00",
+    "fetched_at": "2026-12-02T14:43:44+00:00",
     "error": null,
-    "rows": 9241,
-    "latest": "2026-11-29"
+    "rows": 9268,
+    "latest": "2026-11-30"
   },
   "odds": {
     "status": "skipped",
