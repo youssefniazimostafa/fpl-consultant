@@ -181,12 +181,34 @@ def rival_captaincy(league_picks: pd.DataFrame, team_id: int | None) -> dict[str
                  "owned": [int(x) for x in g["player_id"]]}
         for m, g in rivals.groupby("manager_id")
     }
-    return {
+    out = {
         "rivals": int(rivals["manager_id"].nunique()),
         "owners": {int(k): int(v) for k, v in owners.items()},
         "captains": {int(k): int(v) for k, v in caps.items()},
         "teams": teams,  # each rival's last confirmed captain and squad
+        "forecast": False,
     }
+    # Step 18: when fpl.rival_forecast is in use, the expected number of
+    # rivals owning / captaining each player in the coming gameweek, and each
+    # rival's captain chances, replace last week's choices.
+    from fpl import rival_forecast
+
+    full = rival_forecast.load_full(int(latest["gameweek"].iloc[0]) + 1)
+    if full and full["forecasts"]:
+        exp = rival_forecast.league_expectation(full["forecasts"])
+        n = len(full["forecasts"])
+        out["rivals"] = n
+        out["owners"] = {int(p): int(round(v * n)) for p, v in exp["ownership"].items() if round(v * n) >= 1}
+        out["captains"] = {int(p): round(v * n, 1) for p, v in exp["captaincy"].items() if v * n >= 0.05}
+        out["teams"] = {
+            int(f["manager_id"]): {
+                "captain": max(f["captain"], key=f["captain"].get) if f["captain"] else None,
+                "captain_chances": {int(p): float(v) for p, v in f["captain"].items()},
+                "owned": [int(p) for p, v in {**f["keep"], **f["incoming"]}.items() if v >= 0.5],
+            } for f in full["forecasts"]
+        }
+        out["forecast"] = True
+    return out
 
 
 def _names(names: list[str]) -> str:
@@ -250,13 +272,16 @@ def captain_section(
         # Against each rival who captains him (their last confirmed team):
         # they get him x2 plus your captain x1 if they own him; you get your
         # captain x2 plus him x1 if he's in your XI. Average over those rivals.
-        losses = []
+        losses, weights = [], []
         for t in (rc.get("teams") or {}).values():
-            if t.get("captain") != fav_id:
+            # his chance of captaining the favourite (forecast), or 1 / 0 from last week's captain
+            w = t["captain_chances"].get(fav_id, 0.0) if "captain_chances" in t else float(t.get("captain") == fav_id)
+            if w <= 0:
                 continue
             they_own_cap = cap["player_id"] in t.get("owned", [])
-            losses.append(2 * fav_xp + (cap_xp if they_own_cap else 0) - 2 * cap_xp - (fav_xp if owned else 0))
-        loss = sum(losses) / len(losses) if losses else ((fav_xp - cap_xp) if owned else 2 * (fav_xp - cap_xp))
+            losses.append(w * (2 * fav_xp + (cap_xp if they_own_cap else 0) - 2 * cap_xp - (fav_xp if owned else 0)))
+            weights.append(w)
+        loss = sum(losses) / sum(weights) if losses else ((fav_xp - cap_xp) if owned else 2 * (fav_xp - cap_xp))
         risk["rivals_favourite"] = {"player_id": fav_id, "web_name": fav_name, "rivals_captaining": fav_count, "projected_points": round(fav_xp, 2)}
         if loss >= CAPTAIN_RISK_MIN_POINTS:
             risk.update(show_loss=True, possible_loss=round(loss, 1))

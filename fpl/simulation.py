@@ -72,13 +72,14 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from fpl import goal_calls
+from fpl import goal_calls, rival_forecast
 from fpl.fetch import load_config
 from fpl.league import resolve_team_id
 from fpl.optimise import (
     HIT_COST,
     WEEKLY_DISCOUNT,
     build_squad_plan_table,
+    league_eo_maps,
     build_transfers_table,
     gate_planned_weeks,
     recommend_transfers,
@@ -249,15 +250,46 @@ def _my_candidate_plans(
 
 
 def _team_points_matrix(
-    xi_ids: list[int], captain_id: int | None, draws: np.ndarray, index_of: dict[int, int]
+    xi_ids: list[int], captain_id: int | None, draws: np.ndarray, index_of: dict[int, int], captain_mult: int = 2,
 ) -> np.ndarray:
     """``draws`` is (N_DRAWS, n_unique_players); sum this team's XI columns,
-    doubling the captain's."""
+    doubling the captain's (tripling with ``captain_mult`` 3)."""
     cols = [index_of[p] for p in xi_ids if p in index_of]
     total = draws[:, cols].sum(axis=1) if cols else np.zeros(draws.shape[0])
     if captain_id is not None and captain_id in index_of:
-        total = total + draws[:, index_of[captain_id]]
+        total = total + (captain_mult - 1) * draws[:, index_of[captain_id]]
     return total
+
+
+def _scenario_ids(rival_scenarios: list[list[dict[str, Any]]] | None) -> set[int]:
+    ids: set[int] = set()
+    for league in rival_scenarios or []:
+        for plan in league:
+            ids.update(plan["xi_ids"])
+            if plan.get("captain_id") is not None:
+                ids.add(plan["captain_id"])
+    return ids
+
+
+def _rival_totals(
+    rival_plans: list[dict[str, Any]], rival_scenarios: list[list[dict[str, Any]]] | None,
+    draws: np.ndarray, index_of: dict[int, int],
+) -> dict[int, np.ndarray]:
+    """manager -> his points in every draw. With ``rival_scenarios`` (Step
+    18, fpl.rival_forecast) the draws are split into equal blocks and each
+    block plays against a different drawn league (squad, captain, chip per
+    rival); without, every draw faces the rivals' last confirmed teams."""
+    n = draws.shape[0]
+    if not rival_scenarios:
+        return {p["manager_id"]: _team_points_matrix(p["xi_ids"], p["captain_id"], draws, index_of) for p in rival_plans}
+    out = {p["manager_id"]: np.zeros(n) for p in rival_scenarios[0]}
+    for block, league in zip(np.array_split(np.arange(n), len(rival_scenarios)), rival_scenarios):
+        if not len(block):
+            continue
+        for p in league:
+            out[p["manager_id"]][block] = _team_points_matrix(
+                p["xi_ids"], p["captain_id"], draws[block], index_of, p.get("captain_mult", 2))
+    return out
 
 
 def run_simulation(
@@ -267,6 +299,7 @@ def run_simulation(
     pool_info: dict[int, dict[str, Any]],
     n_draws: int = N_DRAWS,
     seed: int = SEED,
+    rival_scenarios: list[list[dict[str, Any]]] | None = None,
 ) -> pd.DataFrame:
     """Draws one shared Poisson(xp) outcome per distinct player (so a
     player owned by several teams gets a correlated, not independent,
@@ -281,6 +314,7 @@ def run_simulation(
         universe.update(plan["xi_ids"])
         if plan["captain_id"] is not None:
             universe.add(plan["captain_id"])
+    universe |= _scenario_ids(rival_scenarios)
     universe_ids = sorted(universe)
     index_of = {p: i for i, p in enumerate(universe_ids)}
 
@@ -288,9 +322,8 @@ def run_simulation(
     lambdas = np.clip(np.array([xp_map.get(p, 0.0) for p in universe_ids]), 0.0, None)
     draws = rng.poisson(lambdas, size=(n_draws, len(universe_ids)))
 
-    rival_totals = np.column_stack(
-        [_team_points_matrix(p["xi_ids"], p["captain_id"], draws, index_of) for p in rival_plans]
-    ) if rival_plans else np.zeros((n_draws, 0))
+    by_manager = _rival_totals(rival_plans, rival_scenarios, draws, index_of)
+    rival_totals = np.column_stack(list(by_manager.values())) if by_manager else np.zeros((n_draws, 0))
     rival_best = rival_totals.max(axis=1) if rival_totals.shape[1] else np.zeros(n_draws)
 
     rows = []
@@ -325,6 +358,7 @@ def simulate_options(
     leader_id: int | None,
     n_draws: int = N_DRAWS,
     seed: int = SEED,
+    rival_scenarios: list[list[dict[str, Any]]] | None = None,
 ) -> list[dict[str, Any]]:
     """For each option (``xi_ids``, ``captain_id``, ``hits``): mean points,
     a bad week and a good week (10th / 90th percentile of the same shared
@@ -335,11 +369,11 @@ def simulate_options(
         universe.update(plan["xi_ids"])
         if plan.get("captain_id") is not None:
             universe.add(plan["captain_id"])
-    ids = sorted(universe)
+    ids = sorted(universe | _scenario_ids(rival_scenarios))
     index_of = {p: i for i, p in enumerate(ids)}
     rng = np.random.default_rng(seed)
     draws = rng.poisson(np.clip(np.array([xp_map.get(p, 0.0) for p in ids]), 0.0, None), size=(n_draws, len(ids)))
-    rival_tot = {p["manager_id"]: _team_points_matrix(p["xi_ids"], p["captain_id"], draws, index_of) for p in rival_plans}
+    rival_tot = _rival_totals(rival_plans, rival_scenarios, draws, index_of)
     best = np.column_stack(list(rival_tot.values())).max(axis=1) if rival_tot else np.zeros(n_draws)
     leader = rival_tot.get(leader_id)
     out = []
@@ -369,6 +403,7 @@ def build_options(
     league_managers: pd.DataFrame,
     team_id: int,
     keep: list | None = None,
+    rival_scenarios: list[list[dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Analytics' "Your options this week": the top captain choices for the
     recommended plan and the top transfer choices (the optimiser's move, the
@@ -382,6 +417,12 @@ def build_options(
     rivals = latest[latest["manager_id"] != team_id]
     n_rivals = int(rivals["manager_id"].nunique()) if not rivals.empty else 0
     rivals_captaining = rivals[rivals["is_captain"]].groupby("player_id").size().to_dict() if not rivals.empty else {}
+    if rival_scenarios:  # expected number of rivals captaining him this week (fpl.rival_forecast)
+        counts: dict[int, float] = {}
+        for league in rival_scenarios:
+            for plan in league:
+                counts[plan["captain_id"]] = counts.get(plan["captain_id"], 0.0) + 1 / len(rival_scenarios)
+        rivals_captaining = {p: round(v, 1) for p, v in counts.items()}
     rivals_owning = rivals.groupby("player_id").size().to_dict() if not rivals.empty else {}
     leader_id, leader_name = None, None
     if not league_history.empty:
@@ -412,12 +453,13 @@ def build_options(
     if w0["captain_id"] is not None and w0["captain_id"] not in caps:
         caps = caps[: N_OPTIONS - 1] + [w0["captain_id"]]
     cap_opts = [{"xi_ids": xi, "captain_id": c, "hits": w0["hits"]} for c in caps]
-    cap_sims = simulate_options(cap_opts, rival_plans, xp_map, leader_id)
+    cap_sims = simulate_options(cap_opts, rival_plans, xp_map, leader_id, rival_scenarios=rival_scenarios)
     captains = [{
         "player_id": c, "web_name": name(c), "projected_points": round(2 * xp_map.get(c, 0.0), 1),
         "team_projected": sim["mean_points"], "bad_week": sim["bad_week"], "good_week": sim["good_week"],
         "p_beat_leader": sim["p_beat_leader"], "p_top_score": sim["p_top_score"],
-        "rivals_captaining": int(rivals_captaining.get(c, 0)), "is_consultant_pick": c == w0["captain_id"],
+        "rivals_captaining": rivals_captaining.get(c, 0) if rival_scenarios else int(rivals_captaining.get(c, 0)),
+        "is_consultant_pick": c == w0["captain_id"],
     } for c, sim in zip(caps, cap_sims)]
 
     # transfer choices
@@ -443,7 +485,7 @@ def build_options(
         keep.extend(plans)
     t_opts = [{"xi_ids": sorted(p["weeks"][0]["xi_ids"]), "captain_id": p["weeks"][0]["captain_id"],
                "hits": p["weeks"][0]["hits"]} for p, _ in plans]
-    t_sims = simulate_options(t_opts, rival_plans, xp_map, leader_id)
+    t_sims = simulate_options(t_opts, rival_plans, xp_map, leader_id, rival_scenarios=rival_scenarios)
     transfers = []
     for (plan, is_rec), sim in zip(plans, t_sims):
         wk = plan["weeks"][0]
@@ -457,7 +499,23 @@ def build_options(
             "rivals_owning_in": [int(rivals_owning.get(p, 0)) for p in ins], "is_consultant_pick": is_rec,
         })
     return {"available": True, "gameweek": g0, "rivals": n_rivals, "leader_name": leader_name,
-            "captains": captains, "transfers": transfers}
+            "captains": captains, "transfers": transfers, "rivals_forecast": bool(rival_scenarios)}
+
+
+def next_week_draws(
+    my_xi: list[int], my_captain: int | None, my_hits: int, team_id: int,
+    rival_scenarios: list[list[dict[str, Any]]], xp_map: dict[int, float], n_draws: int = SEASON_SIM_DRAWS, seed: int = SEED,
+) -> dict[int, np.ndarray]:
+    """manager -> next gameweek's points in every draw: your plan against a
+    different drawn rival league per block of draws (same Poisson model as
+    ``run_simulation``)."""
+    ids = sorted(set(my_xi) | ({my_captain} if my_captain is not None else set()) | _scenario_ids(rival_scenarios))
+    index_of = {p: i for i, p in enumerate(ids)}
+    rng = np.random.default_rng(seed + 1)
+    draws = rng.poisson(np.clip(np.array([xp_map.get(p, 0.0) for p in ids]), 0.0, None), size=(n_draws, len(ids)))
+    out = _rival_totals([], rival_scenarios, draws, index_of)
+    out[team_id] = _team_points_matrix(my_xi, my_captain, draws, index_of) - HIT_COST * my_hits
+    return out
 
 
 def simulate_season_standings(
@@ -468,6 +526,7 @@ def simulate_season_standings(
     target_gw: int = SEASON_SIM_TARGET_GW,
     n_draws: int = SEASON_SIM_DRAWS,
     seed: int = SEED,
+    next_week_points: dict[int, np.ndarray] | None = None,
 ) -> dict[str, Any]:
     """P(finish 1st by GW``target_gw``) for every manager, from each
     manager's own historical weekly-score distribution (see module
@@ -494,6 +553,10 @@ def simulate_season_standings(
         draws = rng.normal(
             means[None, :, None], stds[None, :, None], size=(n_draws, len(manager_ids), weeks_remaining)
         ).clip(min=0)
+        if next_week_points and all(m in next_week_points and len(next_week_points[m]) == n_draws for m in manager_ids):
+            # Step 18: next gameweek played at squad level (your plan, each
+            # rival's drawn squad / captain / chip), the weeks after as before
+            draws[:, :, 0] = np.column_stack([next_week_points[m] for m in manager_ids])
         finals = totals_now.loc[manager_ids].values[None, :] + draws.sum(axis=2)
         settled = False
 
@@ -548,14 +611,7 @@ def main() -> None:
     bank = config.get("bank_override")
     bank = int(bank) if bank is not None else hist_bank
 
-    swings = tables["league_swings"]
-    league_eo: dict[int, float] = {}
-    if not swings.empty:
-        if "weighted_league_eo" in swings.columns:
-            effective = swings["weighted_league_eo"].fillna(swings["league_eo"])
-            league_eo = pd.Series(effective.values, index=swings["player_id"]).to_dict()
-        else:
-            league_eo = swings.set_index("player_id")["league_eo"].to_dict()
+    league_eo, _ = league_eo_maps(tables["league_swings"], gameweek + 1)
     mode = config.get("strategy")
     if mode not in {"chasing", "protecting", "balanced"}:
         mode = tables["league_strategy"]["mode"].iloc[0] if not tables["league_strategy"].empty else "balanced"
@@ -592,11 +648,16 @@ def main() -> None:
     )
     xp_map = xp_by_gw.set_index("player_id")[f"gw{next_gw}_xp"].to_dict()
     rival_plans = load_rival_plans(league_picks, league_managers, team_id, xp_map)
+    # Step 18: when fpl.rival_forecast is in use, every simulation below plays
+    # against drawn rival squads / captains / chips instead of last week's teams
+    rival_scenarios = rival_forecast.live_scenarios(next_gw=next_gw) if rival_plans else None
+    if rival_scenarios:
+        print(f"  rivals: {len(rival_scenarios)} drawn leagues from the rival forecast (not last week's teams)")
     if not rival_plans:
         print("No other managers found in league_picks.parquet -- can't resolve rival squads, "
               "simulating against myself only (P(finish 1st) will read as ~1.0 and isn't meaningful).")
 
-    results = run_simulation(my_plans, rival_plans, xp_map, pool_info, n_draws=n_draws)
+    results = run_simulation(my_plans, rival_plans, xp_map, pool_info, n_draws=n_draws, rival_scenarios=rival_scenarios)
 
     results.to_json(OUTPUT_PATH, orient="records", indent=2)
     print(f"  wrote {OUTPUT_PATH} ({len(results)} rows)")
@@ -606,7 +667,7 @@ def main() -> None:
             full_plans, meta,
             (pool_ids, adj_weekly_value, pool_info, my_squad_ids, sell_price, bank, effective_free, weeks, discount),
             rules, pool_info, raw_weekly_xp, xp_map, rival_plans, league_picks, league_history, league_managers, team_id,
-            keep=option_plans,
+            keep=option_plans, rival_scenarios=rival_scenarios,
         )
     except Exception as e:  # noqa: BLE001 -- an Analytics extra must never stop the pipeline
         options = {"available": False, "reason": f"options not computed: {e}"}
@@ -616,7 +677,8 @@ def main() -> None:
     try:
         solver = {"xp": xp_map, "raw": raw_weekly_xp, "discount": discount, "free": effective_free,
                   "ft_value": rules.get("ft_value", 0.0), "info": pool_info, "next_gw": next_gw}
-        calls = goal_calls.build(full_plans, option_plans, solver, rival_plans, league_history, team_id)
+        calls = goal_calls.build(full_plans, option_plans, solver, rival_plans, league_history, team_id,
+                                 rival_scenarios=rival_scenarios)
     except Exception as e:  # noqa: BLE001 -- a display extra must never stop the pipeline
         calls = {"available": False, "reason": f"goal chances not computed: {e}"}
     goal_calls.OUTPUT_PATH.write_text(json.dumps(calls, indent=2, default=goal_calls._np_default))
@@ -652,7 +714,16 @@ def main() -> None:
     # separate from the single-gameweek squad simulation above (see module
     # docstring).
     if not league_history.empty and not league_managers.empty:
-        season = simulate_season_standings(league_history, league_managers, team_id, gameweek)
+        week_points = None
+        if rival_scenarios:
+            rec = full_plans[TRANSFER_LABEL if meta.get("transfer_recommended") and TRANSFER_LABEL in full_plans else HOLD_LABEL]
+            w0 = rec["weeks"][0]
+            week_points = next_week_draws(sorted(w0["xi_ids"]), w0["captain_id"],
+                                          max(0, len(w0["transfers_out"]) - effective_free), team_id,
+                                          rival_scenarios, xp_map)
+        season = simulate_season_standings(league_history, league_managers, team_id, gameweek,
+                                           next_week_points=week_points)
+        season["rivals_forecast"] = bool(week_points)
         SEASON_OUTPUT_PATH.write_text(json.dumps(season, indent=2))
         print(f"  wrote {SEASON_OUTPUT_PATH}")
         if season["available"]:

@@ -38,6 +38,7 @@ import pandas as pd
 
 from fpl import chat_tools as T
 from fpl.optimise import HIT_COST, MAX_PER_CLUB, POSITION_QUOTAS
+from fpl import rival_forecast
 from fpl.simulation import load_rival_plans, simulate_options
 
 CHIP_LABELS = {"wildcard": "Wildcard", "freehit": "Free Hit", "bboost": "Bench Boost", "3xc": "Triple Captain"}
@@ -301,7 +302,7 @@ def review(plan: dict[str, Any], model: str | None, with_ai: bool) -> dict[str, 
         sims = simulate_options(
             [_sim_entry(week, chip, 0 if chip in NO_HIT_CHIPS else week["hits"]),
              _sim_entry(rec["weeks"][0], chip if rec_chip and rec_chip["gameweek"] == g0 else None, rec["weeks"][0]["hits"])],
-            rivals, xp_next, leader,
+            rivals, xp_next, leader, rival_scenarios=rival_forecast.live_scenarios(next_gw=g0),
         )
         out["chances"] = {"rivals": len(rivals), "yours": sims[0], "consultant": sims[1],
                           "note": "Triple Captain's extra points aren't in the chances." if chip == "3xc" else None}

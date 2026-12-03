@@ -68,10 +68,9 @@ def _ctx() -> dict[str, Any]:
     my_squad, hist_bank, gameweek = resolve_my_squad(t["league_picks"], t["league_history"], team_id)
     bank = int(config["bank_override"]) if config.get("bank_override") is not None else hist_bank
     swings = t["league_swings"]
-    eo: dict[int, float] = {}
-    if not swings.empty:
-        eff = swings["weighted_league_eo"].fillna(swings["league_eo"]) if "weighted_league_eo" in swings.columns else swings["league_eo"]
-        eo = pd.Series(eff.values, index=swings["player_id"]).to_dict()
+    from fpl.optimise import league_eo_maps
+
+    eo, _ = league_eo_maps(swings, gameweek + 1)
     mode = config.get("strategy")
     if mode not in {"chasing", "protecting", "balanced"}:
         mode = t["league_strategy"]["mode"].iloc[0] if not t["league_strategy"].empty else "balanced"

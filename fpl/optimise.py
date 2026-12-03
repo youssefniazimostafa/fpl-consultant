@@ -462,6 +462,27 @@ def current_dial(tables: dict[str, pd.DataFrame] | None = None, team_id: int | N
     return info
 
 
+def league_eo_maps(swings: pd.DataFrame, next_gw: int | None = None) -> tuple[dict[int, float], dict[int, float]]:
+    """(the EO the model uses, the plain league EO). Rank-weighted EO from
+    last week's confirmed teams (fpl.league); when fpl.rival_forecast is in
+    use (Step 18), the expected EO for the coming gameweek instead."""
+    from fpl import rival_forecast
+
+    expected = rival_forecast.expected_eo(next_gw)
+    if expected is not None:
+        return expected
+    league_eo: dict[int, float] = {}
+    raw: dict[int, float] = {}
+    if not swings.empty:
+        raw = swings.set_index("player_id")["league_eo"].to_dict()
+        if "weighted_league_eo" in swings.columns:
+            effective = swings["weighted_league_eo"].fillna(swings["league_eo"])
+            league_eo = pd.Series(effective.values, index=swings["player_id"]).to_dict()
+        else:
+            league_eo = dict(raw)
+    return league_eo, raw
+
+
 def strategy_adjusted(
     raw_weekly_xp: dict[tuple[int, int], float], league_eo: dict[int, float], mode: str
 ) -> dict[tuple[int, int], float]:
@@ -1354,6 +1375,11 @@ def build_captaincy_risk(
     )
 
     g = week0["gameweek"]
+    from fpl import rival_forecast
+
+    expected = rival_forecast.expected_multipliers(g)  # Step 18: None unless the rival forecast is in use
+    if expected is not None:
+        rival_mult = pd.DataFrame({r: expected.get(int(r), {}) for r in top_rivals}).fillna(0.0)
     rows = []
     for p in week0["xi_ids"]:
         xp = raw_weekly_xp.get((p, g), 0.0)
@@ -1604,16 +1630,7 @@ def main() -> None:
     # Step D: prefer the rank-weighted EO (close rivals dominate) over the
     # plain league-wide EO when fpl.league has computed it; the raw column
     # is kept too, purely for display in the captain board/risk tables.
-    league_eo: dict[int, float] = {}
-    raw_league_eo: dict[int, float] = {}
-    swings = tables["league_swings"]
-    if not swings.empty:
-        raw_league_eo = swings.set_index("player_id")["league_eo"].to_dict()
-        if "weighted_league_eo" in swings.columns:
-            effective = swings["weighted_league_eo"].fillna(swings["league_eo"])
-            league_eo = pd.Series(effective.values, index=swings["player_id"]).to_dict()
-        else:
-            league_eo = dict(raw_league_eo)
+    league_eo, raw_league_eo = league_eo_maps(tables["league_swings"], gameweek + 1)
 
     mode = config.get("strategy")
     if mode not in {"chasing", "protecting", "balanced"}:

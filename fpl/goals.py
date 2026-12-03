@@ -239,6 +239,7 @@ def simulate(
     ref: int = 0,
     seed: int = SEED,
     steps: tuple[int, ...] = DRAW_STEPS,
+    rival_scenarios: list[list[dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Goal chances for each option on shared draws.
 
@@ -247,7 +248,8 @@ def simulate(
     rest_mean, rest_sd}. ``ref`` is the expected-points pick. Returns per
     option the chance of each goal, the weighted score, its paired
     difference from ``ref`` and that difference's SE, and the draws used."""
-    ids = sorted({p for o in options + rivals for p in o["xi_ids"]})
+    scen = rival_scenarios or []  # Step 18: drawn rival teams, each list in the same order as ``rivals``
+    ids = sorted({p for o in options + rivals + [t for league in scen for t in league] for p in o["xi_ids"]})
     index = {p: i for i, p in enumerate(ids)}
     n_ids = len(ids)
 
@@ -257,10 +259,11 @@ def simulate(
             for p in t["xi_ids"]:
                 M[index[p], j] += 1
             if t.get("captain_id") in index:
-                M[index[t["captain_id"]], j] += 1
+                M[index[t["captain_id"]], j] += t.get("captain_mult", 2) - 1
         return M
 
     Mo, Mr = matrix(options), matrix(rivals)
+    Ms = [matrix(league) for league in scen]
     r, p, live = _nb_params(np.array([xp.get(i, 0.0) for i in ids]), np.array([sd.get(i, 0.0) for i in ids]))
     w = np.array([g["weight"] for g in goals], dtype=float)
     w = w / w.sum()
@@ -287,7 +290,13 @@ def simulate(
             if live.any():
                 draws[:, live] = rng.negative_binomial(r[live], p[live], size=(k, int(live.sum())))
             week_me = draws @ Mo - 4.0 * hits
-            rival_final = r_tot + draws @ Mr + rng.normal(r_mu, np.maximum(r_sd, 0.0), size=(k, len(rivals)))
+            if Ms:  # each block of draws faces a different drawn league
+                rival_week = np.empty((k, len(rivals)))
+                for block, M in zip(np.array_split(np.arange(k), len(Ms)), Ms):
+                    rival_week[block] = draws[block] @ M
+            else:
+                rival_week = draws @ Mr
+            rival_final = r_tot + rival_week + rng.normal(r_mu, np.maximum(r_sd, 0.0), size=(k, len(rivals)))
             my_final = me["total"] + week_me + delta + rng.normal(m_mu, max(m_sd, 0.0), size=(k, 1))
             above = (rival_final[:, None, :] > my_final[:, :, None]).sum(axis=2)  # draws x options
             met = np.stack([above < nk for nk in need], axis=2)                    # draws x options x goals

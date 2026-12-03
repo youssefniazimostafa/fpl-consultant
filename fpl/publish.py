@@ -490,15 +490,9 @@ def decision_captain_tables(
     raw = {(p, gw): float(xp.get(p, 0.0)) for p in xi_ids}
     pool_info = players.set_index("id")[["web_name", "position"]].to_dict("index")
     week0 = {"gameweek": gw, "xi_ids": set(xi_ids), "captain_id": int(decision["captain"]["player_id"])}
-    raw_eo: dict[int, float] = {}
-    eo: dict[int, float] = {}
-    if not league_swings.empty:
-        raw_eo = league_swings.set_index("player_id")["league_eo"].to_dict()
-        if "weighted_league_eo" in league_swings.columns:
-            eff = league_swings["weighted_league_eo"].fillna(league_swings["league_eo"])
-            eo = pd.Series(eff.values, index=league_swings["player_id"]).to_dict()
-        else:
-            eo = dict(raw_eo)
+    from fpl.optimise import league_eo_maps
+
+    eo, raw_eo = league_eo_maps(league_swings, gw)
     board = optimise_captain_board(week0, raw, pool_info, mode or "balanced", eo, raw_eo)
     risk = pd.DataFrame()
     if team_id is not None and not league_picks.empty and not league_history.empty:
@@ -1026,6 +1020,23 @@ def build_free_transfers(league_free_transfers: pd.DataFrame) -> dict[str, Any]:
     return {"available": True, "managers": records(league_free_transfers)}
 
 
+def build_rival_forecast() -> dict[str, Any]:
+    """Step 18: each rival's likely captain, transfers and chips next
+    gameweek (``fpl.rival_forecast``), with whether the model uses it
+    (``in_use``) and the test result that decided that."""
+    from fpl import rival_forecast
+
+    path = rival_forecast.FORECAST_PATH
+    if not path.exists():
+        return {"available": False, "reason": "rival_forecast.json not found -- run fpl.rival_forecast first."}
+    try:
+        out = json.loads(path.read_text())
+    except (OSError, ValueError) as e:
+        return {"available": False, "reason": f"rival forecast unreadable: {e}"}
+    out["in_use"] = rival_forecast.enabled()
+    return out
+
+
 def build_rival_transfer_forecast(
     league_rival_transfer_forecast: pd.DataFrame, league_rival_habits: pd.DataFrame
 ) -> dict[str, Any]:
@@ -1319,6 +1330,7 @@ def main() -> None:
         "rival_transfer_forecast": build_rival_transfer_forecast(
             league_rival_transfer_forecast, league_rival_habits
         ),
+        "rival_forecast": build_rival_forecast(),
         "season_simulation": season_simulation,
         "threats": build_threats(league_squad_overlap, league_rival_window),
         "eo_threats": build_eo_threats(league_swings),

@@ -40,7 +40,10 @@ def _rest_stats(league_history: pd.DataFrame) -> dict[int, tuple[float, float]]:
     return {int(m): (float(r["mean"]), float(r["std"])) for m, r in stats.iterrows()}
 
 
-def league_state(league_history: pd.DataFrame, rival_plans: list[dict[str, Any]], team_id: int) -> dict[str, Any] | None:
+def league_state(
+    league_history: pd.DataFrame, rival_plans: list[dict[str, Any]], team_id: int,
+    rival_scenarios: list[list[dict[str, Any]]] | None = None,
+) -> dict[str, Any] | None:
     """Totals now and each manager's weekly mean / SD, plus the rivals in
     the simulator's shape (their last confirmed XI and captain)."""
     if league_history.empty:
@@ -50,11 +53,29 @@ def league_state(league_history: pd.DataFrame, rival_plans: list[dict[str, Any]]
     if team_id not in totals:
         return None
     rest = _rest_stats(league_history)
-    rivals = [{"xi_ids": r["xi_ids"], "captain_id": r["captain_id"], "total": float(totals.get(r["manager_id"], 0)),
+    rivals = [{"manager_id": r["manager_id"], "xi_ids": r["xi_ids"], "captain_id": r["captain_id"],
+               "total": float(totals.get(r["manager_id"], 0)),
                "rest_mean": rest.get(r["manager_id"], (55.0, 16.5))[0], "rest_sd": rest.get(r["manager_id"], (55.0, 16.5))[1]}
               for r in rival_plans if r["manager_id"] in totals]
     me = {"total": float(totals[team_id]), "rest_mean": rest[team_id][0], "rest_sd": rest[team_id][1]}
-    return {"rivals": rivals, "me": me, "gameweek": int(last["gameweek"].iloc[0])}
+    scenarios = None
+    if rival_scenarios:  # Step 18: drawn teams, in the same manager order as ``rivals``
+        order = [r["manager_id"] for r in rivals]
+        scenarios = []
+        for league in rival_scenarios:
+            by = {p["manager_id"]: p for p in league}
+            if all(m in by for m in order):
+                scenarios.append([by[m] for m in order])
+        scenarios = scenarios or None
+    return {"rivals": rivals, "me": me, "gameweek": int(last["gameweek"].iloc[0]), "scenarios": scenarios}
+
+
+def _rival_ids(state: dict[str, Any]) -> set[int]:
+    ids = {p for r in state["rivals"] for p in r["xi_ids"]}
+    for league in state.get("scenarios") or []:
+        for r in league:
+            ids.update(r["xi_ids"])
+    return ids
 
 
 def _sd_map(ids: set[int], xp: dict[int, float], info: dict[int, dict[str, Any]]) -> dict[int, float]:
@@ -80,9 +101,9 @@ def captain_call(
         return out
     cands = [r["player_id"] for r in close]
     opts = [{"xi_ids": sorted(xi_ids), "captain_id": c, "hits": 0, "future_delta": 0.0} for c in cands]
-    ids = set(xi_ids) | {p for r in state["rivals"] for p in r["xi_ids"]}
+    ids = set(xi_ids) | _rival_ids(state)
     sim = G.simulate(opts, state["rivals"], state["me"], {p: float(xp.get(p, 0.0)) for p in ids},
-                     _sd_map(ids, xp, info), goals, rest_weeks, ref=0)
+                     _sd_map(ids, xp, info), goals, rest_weeks, ref=0, rival_scenarios=state.get("scenarios"))
     pick, verdict = G.choose(sim, 0)
     options = [{
         "player_id": c, "web_name": name(c), "xp": round(r["xp"], 2), "gap": round(r["gap"], 2), "sd": round(r["sd"], 2),
@@ -129,9 +150,10 @@ def transfer_call(
         opts.append({"xi_ids": sorted(w0["xi_ids"]), "captain_id": w0["captain_id"],
                      "hits": max(len(w0["transfers_in"]) - free_now, 0),
                      "future_delta": G.future_points(ps[i], raw, target) + ft_value * G.ft_end(ps[i], free_now) - ref_future})
-    ids = {p for o in opts for p in o["xi_ids"]} | {p for r in state["rivals"] for p in r["xi_ids"]}
+    ids = {p for o in opts for p in o["xi_ids"]} | _rival_ids(state)
     sim = G.simulate(opts, state["rivals"], state["me"], {p: float(xp.get(p, 0.0)) for p in ids},
-                     _sd_map(ids, xp, info), goals, rest_weeks, ref=0, seed=G.SEED + 1)
+                     _sd_map(ids, xp, info), goals, rest_weeks, ref=0, seed=G.SEED + 1,
+                     rival_scenarios=state.get("scenarios"))
     pick, verdict = G.choose(sim, 0)
     for j, i in enumerate(close):
         s = sim["rows"][j]
@@ -204,11 +226,12 @@ def _one_target(
 def build(
     plans_by_label: dict[str, dict[str, Any]], option_plans: list[tuple[dict[str, Any], bool]],
     solver: dict[str, Any], rival_plans: list[dict[str, Any]], league_history: pd.DataFrame, team_id: int,
+    rival_scenarios: list[list[dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """The goal_calls section. ``solver``: xp (next GW xP by player), raw
     (horizon xP), discount, free, ft_value, info, next_gw."""
     goals = G.load_goals()
-    state = league_state(league_history, rival_plans, team_id)
+    state = league_state(league_history, rival_plans, team_id, rival_scenarios)
     if state is None or not rival_plans:
         return {"available": False, "reason": "needs your league's standings and rivals' teams"}
     next_gw = solver["next_gw"]
@@ -221,6 +244,7 @@ def build(
     return {
         "available": True, "gameweek": next_gw, "goals": goals["goals"], "goals_source": goals["source"],
         "close_sd": G.CLOSE_SD, "noise_se": G.NOISE_SE, "auto_uses_rule": G.USE_GOAL_AWARE,
+        "rivals_forecast": bool(state.get("scenarios")),
         "test_result": G.GOAL_TEST_RESULT, **main, "other_target": other,
     }
 
