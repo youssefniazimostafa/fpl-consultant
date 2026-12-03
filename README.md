@@ -57,6 +57,7 @@ whatever downstream panels it can.
 | 4 | `xp` | Expected points per player per gameweek over the lookahead horizon, plus a frozen pre-deadline snapshot per gameweek for later scoring. |
 | 5 | `league` | Your mini-league's ownership/EO, ownership swings, chips-remaining grid, strategy mode (chasing/protecting/balanced), and ("manual mode") converts a hand-transcribed `data/manual/league_snapshot.json` into the same tables if `league_id` isn't usable. |
 | 6 | `rival_transfers` | A model of when each rival is likely to transfer, to anticipate incoming threats. |
+| 6b | `rival_forecast` | Each rival's likely squad changes, captain and chip next gameweek, with probabilities (see [Anticipating rivals](#anticipating-rivals-built-not-in-use)). Built and published every run; used by the model only if `USE_RIVAL_FORECAST` is on. |
 | 7 | `scoring` | Post-gameweek feedback: once a gameweek's deadline has passed and its scores lock, compares the frozen pre-deadline xP snapshot against what actually happened and appends to `data/accuracy/accuracy_log.csv`. Safe to run every 3 hours -- it's a no-op except right after a gameweek finishes. Also scores "You vs the consultant" (`fpl/consultant.py`): each gameweek's recommendation is frozen at the deadline in `data/recommendations/gw{N}.json` (written by `publish` before every deadline), then scored with real points under FPL's rules (captain/vice, automatic subs, chips, hits) next to your actual result, both read from the FPL API. Results go to `data/accuracy/consultant_vs_you.csv`. |
 | 8 | `optimise` | The actual recommendation: best XI, transfer plan (respecting free transfers and the hit-justification policy), captain/vice-captain, chip plan. |
 | 9 | `simulation` | Monte Carlo win-probability for this gameweek and the rest of the season, comparing the optimiser's recommended plan (exactly as `optimise` recommends it) against rolling the transfer. |
@@ -169,6 +170,79 @@ compares each one's simulated chance of reaching your league goals
   +0.263 ± 0.030, points +35 ± 3 (passes); 2023-24 didn't complete. So Auto
   keeps the 0.02 ownership tie-breaker and the goal chances are shown, not
   used for picks.
+
+## Anticipating rivals (built, not in use)
+
+`fpl/rival_forecast.py` forecasts what each rival does next gameweek, from
+data available before the deadline, instead of assuming he keeps last week's
+squad and captain:
+
+- **Squad**: each current player's chance of being kept and a distribution
+  over likely signings. Sell rates are the league's own pooled rates by
+  situation (flagged, starter or bench, weak recent form), scaled by how
+  active that manager has been and limited by his free transfers if he has
+  never taken a hit; a Free Hit squad reverts. Signings mix simple experts
+  (best expected points, last week's haulers, overall ownership, owned in
+  the league, ownership rising), limited to what he can afford.
+- **Captain**: a mixture of experts (same as last week, highest expected
+  points, his favourite so far, last week's best scorer, the league's
+  captain last week, a player he buys this week), with weights fitted on
+  that manager's own earlier weeks.
+- **Chips**: a weekly chance for each chip he holds (league usage rate, his
+  own readiness, x3 in a double gameweek, higher near the chip deadline).
+
+**Test** (`uv run python -m fpl.rival_forecast --test`), rule fixed before
+running: beat "same as last week" on captain log loss, league captaincy
+error, held-player Brier and league ownership error, with captain accuracy
+no worse. Result on GW2-13 (106 rival-weeks):
+
+| Measure | Forecast | Same as last week |
+|---|---|---|
+| Captain accuracy | 74.5% | 75.5% |
+| Captain log loss | 1.272 | 1.292 (1.204 at its best possible setting) |
+| League captaincy error (MAE per player) | 0.0070 | 0.0049 |
+| Held players (Brier) | 0.0690 | 0.0849 |
+| League ownership error (MAE per player) | 0.0311 | 0.0275 |
+
+It beats the baseline only on held players, so `USE_RIVAL_FORECAST = False`:
+the forecast is built every run and published (`latest.json`'s
+`rival_forecast`, with `in_use: false`), and nothing uses it for picks.
+`FPL_RIVAL_FORECAST=1` turns it on for one run: expected ownership and
+captaincy then replace last week's in the ownership tilt, captain board,
+captaincy risk and captain text, and the win chances, close calls and season
+simulation play each block of draws against a different drawn league (squad,
+captain and chip per rival). `uv run python -m fpl.rival_case_study` replays
+the GW13 captain call against last week's teams, the forecast and what
+rivals really did.
+
+## Chip planning to the deadline (built, not in use)
+
+`fpl/chip_planner.py` plans each chip you hold from now to its deadline
+(GW19, then GW38), not only over the 5-week plan: an estimated gain for
+every week (from the plan inside the horizon; beyond it from fixtures,
+counting doubles and blanks, with a wider uncertainty), the value of waiting
+worked back from the deadline (use it or lose it), one chip a week, and the
+team planned around the chip (`solve_horizon(chip_weeks=...)`: the bench is
+built before a Bench Boost, the captain counts three times for Triple
+Captain, a later Free Hit week is taken out of the normal plan). The
+simulation's options also list this week's win chances with each chip
+(`simulation_options.json`'s `chips`); rivals' own chips are in those
+chances when the rival forecast is in use.
+
+**Test** (`uv run python -m fpl.chip_calibration`, about 8 minutes): the
+season replay with chips played for real, rule fixed before running: more
+points than today's rule in each of the three seasons. Mean points GW6-38
+over three starting squads:
+
+| Season | No chips | Today's rule | Today's rule, chips kept to their half | Planner |
+|---|---|---|---|---|
+| 2025-26 | 1809.3 | 1949.7 | 1951.0 | 1992.7 |
+| 2024-25 | 2051.3 | 2076.0 | 2076.0 | 2088.7 |
+| 2023-24 | 1903.3 | 1967.3 | 1967.3 | 1899.3 |
+
+Planner minus today's rule: -4.1 ± 20.2 points a season (5 of 9 replays
+better). It loses 2023-24, so `USE_CHIP_PLANNER = False` and chips follow
+today's rule; `FPL_CHIP_PLANNER=1` turns the planner on for one run.
 
 ## How to run the app
 

@@ -71,6 +71,7 @@ been legal then", not "what would I have been told to do back then".
 from __future__ import annotations
 
 import argparse
+import json
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -83,6 +84,7 @@ from fpl.league import CHIP_HALF_BOUNDARY, CHIP_NAMES, chip_half, resolve_team_i
 
 ROOT = Path(__file__).resolve().parent.parent
 TABLES_DIR = ROOT / "data" / "tables"
+CHIP_TARGETS_PATH = TABLES_DIR / "chip_targets.json"
 
 # ---------------------------------------------------------------------------
 # FPL squad rules
@@ -242,6 +244,10 @@ DIAL_LAMBDA_MAX = 0.15
 DIAL_CAP_XP = 1.0
 FORCED_DIAL = {"protect": -1.0, "balanced": 0.0, "chase": 1.0}
 
+# Step 19: in a planned Free Hit week the normal squad doesn't play; it keeps
+# this sliver of weight only so the plan still shows a sensible XI there.
+FREE_HIT_WEEK_WEIGHT = 0.01
+
 # First-half chips (GW1-19) get flagged "urgent" once this many gameweeks
 # remain before the CHIP_HALF_BOUNDARY cutoff.
 CHIP_URGENCY_WINDOW = 3
@@ -249,7 +255,7 @@ CHIP_URGENCY_WINDOW = 3
 REQUIRED_TABLES = ["players", "xp_by_gameweek"]
 OPTIONAL_TABLES = [
     "league_picks", "league_history", "league_managers", "league_swings",
-    "league_strategy", "league_chips_grid", "league_free_transfers", "my_transfers",
+    "league_strategy", "league_chips_grid", "league_free_transfers", "my_transfers", "fixtures",
 ]
 
 
@@ -523,6 +529,7 @@ def solve_horizon(
     risk_sd: dict[tuple[int, int], float] | None = None,
     risk_weight: float = 0.0,
     fixed_moves: dict[int, tuple[frozenset[int], frozenset[int]]] | None = None,
+    chip_weeks: dict[int, str] | None = None,
 ) -> dict[str, Any]:
     """One MILP covering every gameweek in ``weeks`` at once. A single
     gameweek is just ``weeks`` of length 1 -- there's no separate
@@ -557,6 +564,14 @@ def solve_horizon(
     multiplier is not, so captaincy stays a pure xP choice. Both default
     to off.
 
+    ``chip_weeks`` ({gameweek: chip}, Step 19, fpl.chip_planner): plan the
+    squad around a chip. Bench Boost: all 15 count that week, so the plan
+    builds the bench beforehand. Triple Captain: the captain counts three
+    times. Free Hit: the squad doesn't play that week (it counts almost
+    nothing, no transfers, free transfers carry over unchanged). Wildcard:
+    unlimited free moves that week, free transfers carry over unchanged.
+    None (the default) leaves the plan exactly as before.
+
     ``fixed_moves`` ({gameweek: (ins, outs)}, ``gate_planned_weeks``): those
     weeks' transfers are pinned to exactly these players (empty = hold).
     """
@@ -582,10 +597,16 @@ def solve_horizon(
     # -- a hit is a certain deduction the week you take it, not a
     # prediction, so it shouldn't shrink just because it's further out.
     value_terms = []
+    chip_weeks = chip_weeks or {}
     for g in weeks:
-        week_value = pulp.lpSum(weekly_value[(p, g)] * (xi[(p, g)] + cap[(p, g)]) for p in pool_ids)
+        chip = chip_weeks.get(g)
+        cap_extra = 2 if chip == "3xc" else 1
+        week_value = pulp.lpSum(weekly_value[(p, g)] * (xi[(p, g)] + cap_extra * cap[(p, g)]) for p in pool_ids)
+        if chip == "bboost":  # every squad player scores
+            week_value = pulp.lpSum(weekly_value[(p, g)] * (squad[(p, g)] + cap[(p, g)]) for p in pool_ids)
         bench_value = bench_weight * pulp.lpSum(weekly_value[(p, g)] * squad[(p, g)] for p in pool_ids)
-        value_terms.append(discount[g] * (week_value + bench_value))
+        week_weight = FREE_HIT_WEEK_WEIGHT if chip == "freehit" else 1.0
+        value_terms.append(discount[g] * week_weight * (week_value + bench_value))
         if cost_tiebreak:
             value_terms.append(-cost_tiebreak * pulp.lpSum(pool_info[p]["now_cost"] * squad[(p, g)] for p in pool_ids))
         if risk_weight and risk_sd:
@@ -625,12 +646,16 @@ def solve_horizon(
             m += squad[(p, g)] == prev + tin[(p, g)] - tout[(p, g)]
             m += tin[(p, g)] <= 1 - prev
             m += tout[(p, g)] <= prev
-            if g in held_weeks:
+            if g in held_weeks or chip_weeks.get(g) == "freehit":
                 m += tin[(p, g)] == 0
                 m += tout[(p, g)] == 0
 
         transfers_used = pulp.lpSum(tin[(p, g)] for p in pool_ids)
-        m += hits[g] >= transfers_used - prev_ft
+        transfer_chip = chip_weeks.get(g) in {"wildcard", "freehit"}
+        if transfer_chip:
+            m += hits[g] == 0  # the chip's moves are free
+        else:
+            m += hits[g] >= transfers_used - prev_ft
         if g in no_hit_weeks:
             m += hits[g] <= 0
 
@@ -646,11 +671,17 @@ def solve_horizon(
         m += hits[g] <= UNLIMITED_FREE_TRANSFERS * any_hit
         if i < len(weeks) - 1:
             nxt = weeks[i + 1]
-            m += ft[nxt] <= prev_ft - transfers_used + hits[g] + 1
-            m += ft[nxt] <= 1 + MAX_FREE_TRANSFERS * (1 - any_hit)
+            if transfer_chip:  # FPL: a Wildcard / Free Hit week leaves the saved transfers as they were
+                m += ft[nxt] <= prev_ft
+            else:
+                m += ft[nxt] <= prev_ft - transfers_used + hits[g] + 1
+                m += ft[nxt] <= 1 + MAX_FREE_TRANSFERS * (1 - any_hit)
         elif ft_end is not None:
-            m += ft_end <= prev_ft - transfers_used + hits[g] + 1
-            m += ft_end <= 1 + MAX_FREE_TRANSFERS * (1 - any_hit)
+            if transfer_chip:
+                m += ft_end <= prev_ft
+            else:
+                m += ft_end <= prev_ft - transfers_used + hits[g] + 1
+                m += ft_end <= 1 + MAX_FREE_TRANSFERS * (1 - any_hit)
 
     for g, (ins, outs) in (fixed_moves or {}).items():
         if g not in weeks:
@@ -703,7 +734,8 @@ def solve_horizon(
             }
         )
         week_hits = int(round(hits[g].varValue or 0))
-        available_ft = min(MAX_FREE_TRANSFERS, max(available_ft - len(transfers_in) + week_hits + 1, 1))
+        if chip_weeks.get(g) not in {"wildcard", "freehit"}:
+            available_ft = min(MAX_FREE_TRANSFERS, max(available_ft - len(transfers_in) + week_hits + 1, 1))
 
     return {
         "status": stats.status.name,
@@ -920,6 +952,7 @@ def recommend_transfers(
     uncertainty_k: float | None | object = FROM_CONFIG,
     no_hit_weeks: frozenset[int] = frozenset(),
     gate_later_weeks: bool = True,
+    chip_weeks: dict[int, str] | None = None,
 ) -> tuple[dict[str, Any], float, bool, list[str]]:
     """This week's move (``_recommend_week0``: the threshold and hit rules
     below), then -- unless ``gate_later_weeks`` is False (the season
@@ -930,6 +963,8 @@ def recommend_transfers(
     if uncertainty_k is FROM_CONFIG:
         uncertainty_k = UNCERTAINTY_K if USE_UNCERTAINTY_MARGIN else None
     rules = {"ft_value": ft_value, "risk_sd": risk_sd, "risk_weight": risk_weight}
+    if chip_weeks:
+        rules["chip_weeks"] = chip_weeks
     args = (pool_ids, weekly_value, pool_info, my_squad_ids, sell_price, initial_bank, free_transfers_now, weeks, discount)
     plan, gain, recommended, hit_reasons = _recommend_week0(
         baseline, *args, raw_weekly_xp=raw_weekly_xp, uncertainty_k=uncertainty_k, no_hit_weeks=no_hit_weeks, **rules
@@ -1161,6 +1196,7 @@ def _recommend_week0(
     risk_weight: float = 0.0,
     uncertainty_k: float | None | object = FROM_CONFIG,
     no_hit_weeks: frozenset[int] = frozenset(),
+    chip_weeks: dict[int, str] | None = None,
 ) -> tuple[dict[str, Any], float, bool, list[str]]:
     """(Called by ``recommend_transfers``.) Only recommend this week's transfer if it beats holding (while still
     letting the model move in a *later* week instead) by at least
@@ -1187,6 +1223,8 @@ def _recommend_week0(
     if uncertainty_k is FROM_CONFIG:
         uncertainty_k = UNCERTAINTY_K if USE_UNCERTAINTY_MARGIN else None
     rules = {"ft_value": ft_value, "risk_sd": risk_sd, "risk_weight": risk_weight}
+    if chip_weeks:
+        rules["chip_weeks"] = chip_weeks
     week0 = weeks[0]
     if not baseline["weeks"][0]["transfers_in"]:
         return baseline, 0.0, False, []
@@ -1579,7 +1617,28 @@ def rule_inputs(
         adjusted,
         no_odds_weeks(xp_rows), NO_ODDS_DISCOUNT if USE_NO_ODDS_DISCOUNT else 1.0,
     )
-    return value, rule_solve_kwargs(mode, risk_sd_for(xp_rows) if USE_RELIABILITY else None)
+    kwargs = rule_solve_kwargs(mode, risk_sd_for(xp_rows) if USE_RELIABILITY else None)
+    targets = load_chip_targets(weeks[0]) if weeks else {}
+    if targets:  # Step 19: the same chip-aware plan fpl.optimise.main recommended
+        kwargs["chip_weeks"] = targets
+    return value, kwargs
+
+
+def load_chip_targets(next_gw: int) -> dict[int, str]:
+    """{gameweek: chip} the recommendation was planned around (written by
+    ``main`` when fpl.chip_planner is in use), so every caller that
+    reproduces the recommendation solves the same plan. Empty otherwise."""
+    from fpl import chip_planner
+
+    if not chip_planner.enabled() or not CHIP_TARGETS_PATH.exists():
+        return {}
+    try:
+        raw = json.loads(CHIP_TARGETS_PATH.read_text())
+    except (OSError, ValueError):
+        return {}
+    if raw.get("gameweek") != next_gw:
+        return {}
+    return {int(g): c for g, c in raw.get("chip_weeks", {}).items()}
 
 
 def describe_rules(mode: str) -> str:
@@ -1662,6 +1721,7 @@ def main() -> None:
 
     raw_weekly_xp = lookup_weekly_xp(xp_by_gw, weeks, pool_ids)
     adj_weekly_value, rules = rule_inputs(raw_weekly_xp, league_eo, mode, weeks, team_id=team_id)
+    rules.pop("chip_weeks", None)  # last run's chip targets; this run plans its own below
     dial = current_dial(team_id=team_id)
     print(f"  risk dial: {dial['dial']:+.2f} ({dial['label']}, {dial['source']}"
           f"{'' if dial['active'] else '; dial off, using the ' + mode + ' mode'})")
@@ -1688,6 +1748,35 @@ def main() -> None:
         final_plan, pool_ids, adj_weekly_value, pool_info, my_squad_ids, sell_price,
         bank, weeks, team_chips_row,
     )
+    # Step 19: plan every chip to its deadline and build the team around it
+    # (fpl.chip_planner; off unless its season-replay test passed)
+    from fpl import chip_planner
+
+    chip_weeks: dict[int, str] = {}
+    CHIP_TARGETS_PATH.unlink(missing_ok=True)
+    if chip_planner.enabled() and not tables["fixtures"].empty:
+        half = chip_half(weeks[0])
+        mine = [c for c in CHIP_NAMES if team_chips_row is None or team_chips_row.get(f"{c}_h{half}") == "available"]
+        if mine:
+            mult, special = chip_planner.live_fixture_functions(tables["fixtures"], pool_info)
+            est_args = (adj_weekly_value, pool_ids, pool_info, my_squad_ids, sell_price, bank, effective_free, weeks,
+                        discount, mine, mult, special, solve_horizon)
+            est = chip_planner.estimate_gains(final_plan, baseline["objective"] or 0.0, *est_args, solve_kwargs=rules)
+            planned = chip_planner.plan_chips(est, weeks[0], weeks[-1])
+            chip_weeks = chip_planner.targets(planned, weeks[0], weeks)
+            if chip_weeks:
+                rules = {**rules, "chip_weeks": chip_weeks}
+                baseline = solve_horizon(
+                    pool_ids, adj_weekly_value, pool_info, my_squad_ids, sell_price,
+                    bank, effective_free, weeks, discount, **rules,
+                )
+                final_plan, gain, transfer_recommended, hit_reasons = recommend_transfers(
+                    baseline, pool_ids, adj_weekly_value, pool_info, my_squad_ids, sell_price,
+                    bank, effective_free, weeks, discount, raw_weekly_xp=raw_weekly_xp, **rules,
+                )
+                CHIP_TARGETS_PATH.write_text(json.dumps({"gameweek": weeks[0], "chip_weeks": chip_weeks}))
+            chip_plan = pd.DataFrame(chip_planner.table_rows(planned, weeks[0], CHIP_URGENCY_WINDOW))
+            print(f"  chip planner: play now {planned['play'] or 'nothing'}; planned around {chip_weeks or 'no chip'}")
 
     captain_board = build_captain_board(
         final_plan["weeks"][0], raw_weekly_xp, pool_info, mode, league_eo, raw_league_eo,

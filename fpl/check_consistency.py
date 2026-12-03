@@ -54,6 +54,8 @@ def _ids(cards: list[dict[str, Any]]) -> set[int]:
 def _expected_chip(plan: list[dict[str, Any]], gw: int) -> str | None:
     """Independent re-derivation of the chip rule: the available chip whose
     best planned week is this week (largest gain if several)."""
+    if any(r.get("planner") for r in plan):  # Step 19: the chip planner's table marks its own pick
+        return next((r["chip"] for r in plan if r.get("play_now") and r["gameweek"] == gw and r.get("available")), None)
     best_now: tuple[float, str] | None = None
     for chip in {r["chip"] for r in plan}:
         rows = [r for r in plan if r["chip"] == chip and r.get("available")]

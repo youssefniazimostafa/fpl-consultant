@@ -108,6 +108,8 @@ def chip_advice(plan_rows: list[dict[str, Any]], gameweek: int) -> dict[str, Any
     play = None
     upcoming = None
     urgent: list[str] = []
+    if any(r.get("planner") for r in plan_rows):
+        return _planner_chip_advice(plan_rows, gameweek)
     for key in CHIP_ORDER:
         rows = [r for r in plan_rows if r.get("chip") == key and r.get("available")]
         if not rows:
@@ -123,6 +125,34 @@ def chip_advice(plan_rows: list[dict[str, Any]], gameweek: int) -> dict[str, Any
                 "chip": key, "label": CHIP_LABELS[key], "gameweek": int(best["gameweek"]),
                 "gain": round(float(best["estimated_gain"]), 1),
             }
+    return {"play": play, "upcoming": upcoming, "urgent": urgent}
+
+
+def _planner_chip_advice(plan_rows: list[dict[str, Any]], gameweek: int) -> dict[str, Any]:
+    """Step 19 (``fpl.chip_planner``, when it is in use): the table already
+    carries the decision. Play the chip marked ``play_now`` (its gain is at
+    least the value of waiting until its deadline); otherwise show the best
+    later week among the chips still held."""
+    play = None
+    upcoming = None
+    urgent: list[str] = []
+    for key in CHIP_ORDER:
+        rows = [r for r in plan_rows if r.get("chip") == key and r.get("available")]
+        if not rows:
+            continue
+        if any(r.get("urgent") for r in rows):
+            urgent.append(key)
+        now = next((r for r in rows if r["gameweek"] == gameweek), None)
+        if now is not None and now.get("play_now"):
+            play = {"chip": key, "label": CHIP_LABELS[key], "gain": round(float(now["estimated_gain"]), 1),
+                    "wait_value": round(float(now.get("wait_value") or 0.0), 1)}
+            continue
+        later = [r for r in rows if r["gameweek"] > gameweek]
+        if later:
+            best = max(later, key=lambda r: r["estimated_gain"])
+            if upcoming is None or best["estimated_gain"] > upcoming["gain"]:
+                upcoming = {"chip": key, "label": CHIP_LABELS[key], "gameweek": int(best["gameweek"]),
+                            "gain": round(float(best["estimated_gain"]), 1), "estimate": best.get("source")}
     return {"play": play, "upcoming": upcoming, "urgent": urgent}
 
 

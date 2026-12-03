@@ -91,6 +91,7 @@ from fpl.optimise import (
     resolve_free_transfers,
     resolve_my_squad,
     solve_horizon,
+    UNLIMITED_FREE_TRANSFERS,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -378,7 +379,8 @@ def simulate_options(
     leader = rival_tot.get(leader_id)
     out = []
     for o in options:
-        mine = _team_points_matrix(o["xi_ids"], o["captain_id"], draws, index_of) - HIT_COST * o.get("hits", 0)
+        mine = _team_points_matrix(o["xi_ids"], o["captain_id"], draws, index_of, o.get("captain_mult", 2))
+        mine = mine - HIT_COST * o.get("hits", 0)
         out.append({
             "mean_points": round(float(mine.mean()), 1),
             "bad_week": int(np.percentile(mine, 10)),
@@ -387,6 +389,47 @@ def simulate_options(
             "p_beat_leader": round(float((mine > leader).mean()), 3) if leader is not None else None,
         })
     return out
+
+
+CHIP_LABELS = {"wildcard": "Wildcard", "freehit": "Free Hit", "bboost": "Bench Boost", "3xc": "Triple Captain"}
+
+
+def build_chip_options(
+    week0: dict[str, Any], hits: int, chips_available: list[str], solver_args: tuple, xp_map: dict[int, float],
+    rival_plans: list[dict[str, Any]], leader_id: int | None, pool_info: dict[int, dict[str, Any]],
+    rival_scenarios: list[list[dict[str, Any]]] | None = None,
+) -> list[dict[str, Any]]:
+    """Step 19: this week's team with no chip and with each chip you still
+    hold, on the same draws: expected points, the chance of the league's top
+    score and of outscoring the leader. Rivals' own chips are in those
+    chances when the rival forecast is in use (their drawn teams carry a
+    Bench Boost or Triple Captain); otherwise rivals play no chip. A
+    Wildcard changes the weeks after, not this week's team, so it has no
+    row."""
+    pool_ids, weekly_value, info, my_squad, sell, bank, free, weeks, discount = solver_args
+    g0 = weeks[0]
+    xi, cap = sorted(week0["xi_ids"]), week0["captain_id"]
+    options = [{"chip": None, "xi_ids": xi, "captain_id": cap, "hits": hits}]
+    for chip in chips_available:
+        if chip == "bboost":
+            options.append({"chip": chip, "xi_ids": sorted(week0["squad_ids"]), "captain_id": cap, "hits": hits})
+        elif chip == "3xc":
+            options.append({"chip": chip, "xi_ids": xi, "captain_id": cap, "hits": hits, "captain_mult": 3})
+        elif chip == "freehit":
+            raw = {(p, g0): float(xp_map.get(p, 0.0)) for p in pool_ids}
+            fh = solve_horizon(pool_ids, raw, info, my_squad, sell, bank, UNLIMITED_FREE_TRANSFERS, [g0], {g0: 1.0})
+            w = fh["weeks"][0]
+            if fh["status"] == "Optimal" and len(w["xi_ids"]) == 11:
+                options.append({"chip": chip, "xi_ids": sorted(w["xi_ids"]), "captain_id": w["captain_id"], "hits": 0})
+    sims = simulate_options(options, rival_plans, xp_map, leader_id, rival_scenarios=rival_scenarios)
+    base = sims[0]
+    return [{
+        "chip": o["chip"], "label": CHIP_LABELS.get(o["chip"], "No chip"),
+        "captain": pool_info.get(o["captain_id"], {}).get("web_name"),
+        "projected_points": s["mean_points"], "gain": round(s["mean_points"] - base["mean_points"], 1),
+        "bad_week": s["bad_week"], "good_week": s["good_week"],
+        "p_top_score": s["p_top_score"], "p_beat_leader": s["p_beat_leader"],
+    } for o, s in zip(options, sims)]
 
 
 def build_options(
@@ -404,6 +447,7 @@ def build_options(
     team_id: int,
     keep: list | None = None,
     rival_scenarios: list[list[dict[str, Any]]] | None = None,
+    chips_available: list[str] | None = None,
 ) -> dict[str, Any]:
     """Analytics' "Your options this week": the top captain choices for the
     recommended plan and the top transfer choices (the optimiser's move, the
@@ -498,8 +542,14 @@ def build_options(
             "p_beat_leader": sim["p_beat_leader"], "p_top_score": sim["p_top_score"],
             "rivals_owning_in": [int(rivals_owning.get(p, 0)) for p in ins], "is_consultant_pick": is_rec,
         })
+    chips: list[dict[str, Any]] = []
+    try:
+        chips = build_chip_options(w0, w0["hits"], chips_available or [], solver_args, xp_map, rival_plans, leader_id,
+                                   pool_info, rival_scenarios)
+    except Exception:  # noqa: BLE001 -- an extra table; never stops the options
+        chips = []
     return {"available": True, "gameweek": g0, "rivals": n_rivals, "leader_name": leader_name,
-            "captains": captains, "transfers": transfers, "rivals_forecast": bool(rival_scenarios)}
+            "captains": captains, "transfers": transfers, "chips": chips, "rivals_forecast": bool(rival_scenarios)}
 
 
 def next_week_draws(
@@ -516,6 +566,18 @@ def next_week_draws(
     out = _rival_totals([], rival_scenarios, draws, index_of)
     out[team_id] = _team_points_matrix(my_xi, my_captain, draws, index_of) - HIT_COST * my_hits
     return out
+
+
+def _my_chips(tables: dict[str, pd.DataFrame], team_id: int, gameweek: int) -> list[str]:
+    """The chips you still hold for this half of the season."""
+    grid = tables.get("league_chips_grid", pd.DataFrame())
+    if grid is None or grid.empty:
+        return []
+    row = grid[grid["manager_id"] == team_id]
+    if row.empty:
+        return []
+    half = "h1" if gameweek <= 19 else "h2"
+    return [c for c in CHIP_LABELS if row.iloc[0].get(f"{c}_{half}") == "available"]
 
 
 def simulate_season_standings(
@@ -667,7 +729,7 @@ def main() -> None:
             full_plans, meta,
             (pool_ids, adj_weekly_value, pool_info, my_squad_ids, sell_price, bank, effective_free, weeks, discount),
             rules, pool_info, raw_weekly_xp, xp_map, rival_plans, league_picks, league_history, league_managers, team_id,
-            keep=option_plans, rival_scenarios=rival_scenarios,
+            keep=option_plans, rival_scenarios=rival_scenarios, chips_available=_my_chips(tables, team_id, next_gw),
         )
     except Exception as e:  # noqa: BLE001 -- an Analytics extra must never stop the pipeline
         options = {"available": False, "reason": f"options not computed: {e}"}
