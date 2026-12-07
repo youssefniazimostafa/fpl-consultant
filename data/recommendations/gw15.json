@@ -1,0 +1,92 @@
+{
+  "gameweek": 15,
+  "frozen_at": "2026-12-07T18:02:54.645862+00:00",
+  "action": "roll",
+  "starting_xi": [
+    {
+      "player_id": 385,
+      "web_name": "Trafford",
+      "position": "GKP"
+    },
+    {
+      "player_id": 60,
+      "web_name": "Hill",
+      "position": "DEF"
+    },
+    {
+      "player_id": 115,
+      "web_name": "De Cuyper",
+      "position": "DEF"
+    },
+    {
+      "player_id": 334,
+      "web_name": "Muharemović",
+      "position": "DEF"
+    },
+    {
+      "player_id": 124,
+      "web_name": "Groß",
+      "position": "MID"
+    },
+    {
+      "player_id": 366,
+      "web_name": "Wirtz",
+      "position": "MID"
+    },
+    {
+      "player_id": 426,
+      "web_name": "B.Fernandes",
+      "position": "MID"
+    },
+    {
+      "player_id": 453,
+      "web_name": "Barnes",
+      "position": "MID"
+    },
+    {
+      "player_id": 79,
+      "web_name": "Evanilson",
+      "position": "FWD"
+    },
+    {
+      "player_id": 166,
+      "web_name": "N.Jackson",
+      "position": "FWD"
+    },
+    {
+      "player_id": 411,
+      "web_name": "Haaland",
+      "position": "FWD"
+    }
+  ],
+  "bench": [
+    {
+      "player_id": 497,
+      "web_name": "Dubravka",
+      "position": "GKP"
+    },
+    {
+      "player_id": 306,
+      "web_name": "Greaves",
+      "position": "DEF"
+    },
+    {
+      "player_id": 212,
+      "web_name": "Hughes",
+      "position": "MID"
+    },
+    {
+      "player_id": 303,
+      "web_name": "Kipré",
+      "position": "DEF"
+    }
+  ],
+  "captain_id": 411,
+  "captain_name": "Haaland",
+  "vice_captain_id": 453,
+  "vice_captain_name": "Barnes",
+  "transfers_in": [],
+  "transfers_out": [],
+  "hits": 0,
+  "chip": null
+}
