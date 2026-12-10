@@ -1,39 +1,37 @@
 {
   "constraints_90": {
-    "status": "ok",
+    "status": "stale",
     "fetched_at": "2026-12-09T19:38:40+00:00",
-    "error": null,
+    "error": "constraints/constraints_90.json: HTTP 403",
     "path": "constraints/constraints_90.json"
   },
   "fixtures_90": {
-    "status": "ok",
+    "status": "stale",
     "fetched_at": "2026-12-09T19:38:42+00:00",
-    "error": null,
+    "error": "fixtures/fixtures_90_en.json: HTTP 403",
     "path": "fixtures/fixtures_90_en.json"
   },
   "players_90": {
-    "status": "ok",
-    "fetched_at": "2026-12-09T19:38:43+00:00",
-    "error": null,
-    "path": "players/players_90_en_7.json"
+    "status": "stale",
+    "fetched_at": null,
+    "error": "players feed failed; using the last stored table"
   },
   "popupstats_90": {
     "status": "ok",
-    "fetched_at": "2026-12-09T19:38:43+00:00",
+    "fetched_at": "2026-12-10T21:36:52+00:00",
     "error": null,
     "fetched": 0
   },
   "domestic": {
     "status": "ok",
-    "fetched_at": "2026-12-09T19:39:02+00:00",
+    "fetched_at": "2026-12-10T21:37:11+00:00",
     "error": null,
-    "rows": 9380,
+    "rows": 9381,
     "latest": "2026-12-07"
   },
   "odds": {
-    "status": "ok",
-    "fetched_at": "2026-12-09T19:39:02+00:00",
-    "error": null,
-    "matched": 2
+    "status": "skipped",
+    "fetched_at": null,
+    "error": "no UCL match in the next days"
   }
 }
