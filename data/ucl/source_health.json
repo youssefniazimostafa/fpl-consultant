@@ -1,30 +1,31 @@
 {
   "constraints_90": {
-    "status": "stale",
-    "fetched_at": "2026-12-11T22:38:57+00:00",
-    "error": "constraints/constraints_90.json: HTTP 403",
+    "status": "ok",
+    "fetched_at": "2026-12-13T20:35:34+00:00",
+    "error": null,
     "path": "constraints/constraints_90.json"
   },
   "fixtures_90": {
-    "status": "stale",
-    "fetched_at": "2026-12-11T22:38:58+00:00",
-    "error": "fixtures/fixtures_90_en.json: HTTP 403",
+    "status": "ok",
+    "fetched_at": "2026-12-13T20:35:36+00:00",
+    "error": null,
     "path": "fixtures/fixtures_90_en.json"
   },
   "players_90": {
-    "status": "stale",
-    "fetched_at": null,
-    "error": "players feed failed; using the last stored table"
+    "status": "ok",
+    "fetched_at": "2026-12-13T20:35:38+00:00",
+    "error": null,
+    "path": "players/players_90_en_7.json"
   },
   "popupstats_90": {
-    "status": "partial",
-    "fetched_at": null,
-    "error": "3 player file(s) failed",
-    "fetched": 0
+    "status": "ok",
+    "fetched_at": "2026-12-13T20:35:42+00:00",
+    "error": null,
+    "fetched": 3
   },
   "domestic": {
     "status": "ok",
-    "fetched_at": "2026-12-12T21:15:12+00:00",
+    "fetched_at": "2026-12-13T20:36:00+00:00",
     "error": null,
     "rows": 9381,
     "latest": "2026-12-07"
