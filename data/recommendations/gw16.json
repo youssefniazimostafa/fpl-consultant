@@ -1,6 +1,6 @@
 {
   "gameweek": 16,
-  "frozen_at": "2026-12-16T11:04:48.518744+00:00",
+  "frozen_at": "2026-12-16T16:34:44.738030+00:00",
   "action": "transfer",
   "starting_xi": [
     {
@@ -81,10 +81,10 @@
       "position": "MID"
     }
   ],
-  "captain_id": 124,
-  "captain_name": "Groß",
-  "vice_captain_id": 411,
-  "vice_captain_name": "Haaland",
+  "captain_id": 411,
+  "captain_name": "Haaland",
+  "vice_captain_id": 124,
+  "vice_captain_name": "Groß",
   "transfers_in": [
     {
       "player_id": 480,
