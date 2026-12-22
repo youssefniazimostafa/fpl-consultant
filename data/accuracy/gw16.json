@@ -1,0 +1,225 @@
+{
+  "gameweek": 16,
+  "generated_at": "2026-12-22T18:36:16.207744+00:00",
+  "predictions": {
+    "available": true,
+    "gameweek": 16,
+    "snapshot_path": "data/predictions/gw16.parquet",
+    "snapshot_logged_at": "2026-12-19T09:48:08.612481+00:00",
+    "n_players": 683,
+    "missing_actuals": 0,
+    "has_component_breakdown": true,
+    "mae": 1.0792981138236948,
+    "bias": 0.06178989837551766,
+    "by_component": [
+      {
+        "component": "expected_goal",
+        "mae": 0.3600677220558394,
+        "bias": 0.0730859514898247
+      },
+      {
+        "component": "appearance",
+        "mae": 0.3100075067591109,
+        "bias": 0.0014802457921348111
+      },
+      {
+        "component": "clean_sheet",
+        "mae": 0.2626744453553623,
+        "bias": -0.06875422885512329
+      },
+      {
+        "component": "expected_assist",
+        "mae": 0.22049290053909507,
+        "bias": 0.03182166075589187
+      },
+      {
+        "component": "defcon",
+        "mae": 0.15643964991865697,
+        "bias": 0.035042045507361536
+      },
+      {
+        "component": "bonus",
+        "mae": 0.15160322108345534,
+        "bias": 0.005856515373352853
+      },
+      {
+        "component": "card",
+        "mae": 0.12771791494458604,
+        "bias": -0.013505207007468944
+      },
+      {
+        "component": "conceded",
+        "mae": 0.11329733501429586,
+        "bias": 0.015143183475591853
+      },
+      {
+        "component": "saves",
+        "mae": 0.0360671707176087,
+        "bias": -0.022772654686062373
+      },
+      {
+        "component": "unmodeled (own goals / penalty misses / saves)",
+        "mae": 0.010248901903367497,
+        "bias": 0.004392386530014641
+      }
+    ],
+    "worst_predictions": [
+      {
+        "web_name": "Barnes",
+        "position": "MID",
+        "team_short": "NEW",
+        "xp": 4.415647503373955,
+        "actual_total_points": 18,
+        "residual": 13.584352496626046
+      },
+      {
+        "web_name": "Alysson",
+        "position": "MID",
+        "team_short": "AVL",
+        "xp": 1.439560242612496,
+        "actual_total_points": 15,
+        "residual": 13.560439757387504
+      },
+      {
+        "web_name": "Osorio",
+        "position": "MID",
+        "team_short": "CRY",
+        "xp": 1.4082508581383597,
+        "actual_total_points": 13,
+        "residual": 11.59174914186164
+      },
+      {
+        "web_name": "B.Fernandes",
+        "position": "MID",
+        "team_short": "MUN",
+        "xp": 3.8183445120419464,
+        "actual_total_points": 15,
+        "residual": 11.181655487958054
+      },
+      {
+        "web_name": "Gakpo",
+        "position": "MID",
+        "team_short": "LIV",
+        "xp": 4.049689427654272,
+        "actual_total_points": 15,
+        "residual": 10.950310572345728
+      },
+      {
+        "web_name": "James",
+        "position": "MID",
+        "team_short": "LEE",
+        "xp": 0.31836883183478865,
+        "actual_total_points": 11,
+        "residual": 10.681631168165211
+      },
+      {
+        "web_name": "Gomez",
+        "position": "MID",
+        "team_short": "BHA",
+        "xp": 5.568206974984961,
+        "actual_total_points": 16,
+        "residual": 10.43179302501504
+      },
+      {
+        "web_name": "I.Sangar\u00e9",
+        "position": "MID",
+        "team_short": "NFO",
+        "xp": 0.2475658267644854,
+        "actual_total_points": 9,
+        "residual": 8.752434173235514
+      },
+      {
+        "web_name": "Kelleher",
+        "position": "GKP",
+        "team_short": "BRE",
+        "xp": 4.549360464696993,
+        "actual_total_points": -4,
+        "residual": -8.549360464696992
+      },
+      {
+        "web_name": "Lerma",
+        "position": "MID",
+        "team_short": "CRY",
+        "xp": 1.2273081876944978,
+        "actual_total_points": 9,
+        "residual": 7.772691812305502
+      },
+      {
+        "web_name": "Calvert-Lewin",
+        "position": "FWD",
+        "team_short": "LEE",
+        "xp": 3.23104802547734,
+        "actual_total_points": 11,
+        "residual": 7.768951974522659
+      },
+      {
+        "web_name": "Manzambi",
+        "position": "MID",
+        "team_short": "AVL",
+        "xp": 3.308299337430158,
+        "actual_total_points": 11,
+        "residual": 7.691700662569842
+      },
+      {
+        "web_name": "De Cuyper",
+        "position": "DEF",
+        "team_short": "BHA",
+        "xp": 6.510700779321054,
+        "actual_total_points": 14,
+        "residual": 7.489299220678946
+      },
+      {
+        "web_name": "Ansah",
+        "position": "FWD",
+        "team_short": "HUL",
+        "xp": 0.2508955788513432,
+        "actual_total_points": 7,
+        "residual": 6.749104421148656
+      },
+      {
+        "web_name": "Haaland",
+        "position": "FWD",
+        "team_short": "MCI",
+        "xp": 6.8169954277839375,
+        "actual_total_points": 13,
+        "residual": 6.1830045722160625
+      }
+    ],
+    "ep_next_experiment": {
+      "available": true,
+      "n_players": 683,
+      "n_likely_starters": 241,
+      "models": {
+        "xp": {
+          "mae": 1.0792981138236948,
+          "starter_spearman": 0.399848477269356,
+          "top10": 0.425,
+          "top20": 0.5625,
+          "captain_pts": 8.0
+        },
+        "ep_next": {
+          "mae": 1.0600292825768667,
+          "starter_spearman": 0.32928031056170914,
+          "top10": 0.3,
+          "top20": 0.55,
+          "captain_pts": 6.0
+        },
+        "blend": {
+          "mae": 1.047738334710412,
+          "starter_spearman": 0.4062436332053611,
+          "top10": 0.375,
+          "top20": 0.5625,
+          "captain_pts": 13.0
+        }
+      }
+    }
+  },
+  "league_results": {
+    "available": false,
+    "reason": "no data/manual_snapshots/16.json -- log this gameweek's standings/squads there (see data/manual/README.md) to get rival GW scores, captains and chips."
+  },
+  "override_log": {
+    "available": false,
+    "reason": "data/manual/override_log.json is empty or missing."
+  }
+}
