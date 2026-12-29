@@ -1,6 +1,6 @@
 {
   "gameweek": 18,
-  "frozen_at": "2026-12-29T05:27:06.746189+00:00",
+  "frozen_at": "2026-12-29T11:04:19.986470+00:00",
   "action": "transfer",
   "starting_xi": [
     {
@@ -14,13 +14,13 @@
       "position": "DEF"
     },
     {
-      "player_id": 112,
-      "web_name": "Van Hecke",
+      "player_id": 115,
+      "web_name": "De Cuyper",
       "position": "DEF"
     },
     {
-      "player_id": 115,
-      "web_name": "De Cuyper",
+      "player_id": 362,
+      "web_name": "Jacquet",
       "position": "DEF"
     },
     {
@@ -66,8 +66,8 @@
       "position": "GKP"
     },
     {
-      "player_id": 362,
-      "web_name": "Jacquet",
+      "player_id": 112,
+      "web_name": "Van Hecke",
       "position": "DEF"
     },
     {
