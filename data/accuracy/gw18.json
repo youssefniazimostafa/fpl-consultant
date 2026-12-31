@@ -1,0 +1,225 @@
+{
+  "gameweek": 18,
+  "generated_at": "2026-12-31T19:20:16.275812+00:00",
+  "predictions": {
+    "available": true,
+    "gameweek": 18,
+    "snapshot_path": "data/predictions/gw18.parquet",
+    "snapshot_logged_at": "2026-12-29T16:48:48.969445+00:00",
+    "n_players": 691,
+    "missing_actuals": 0,
+    "has_component_breakdown": true,
+    "mae": 1.1596859789814604,
+    "bias": 0.16775814123567426,
+    "by_component": [
+      {
+        "component": "appearance",
+        "mae": 0.3523048000685512,
+        "bias": 0.035084124146950585
+      },
+      {
+        "component": "expected_goal",
+        "mae": 0.3403430244031483,
+        "bias": 0.08396765580049369
+      },
+      {
+        "component": "clean_sheet",
+        "mae": 0.29899651493808205,
+        "bias": 0.032146554348135535
+      },
+      {
+        "component": "expected_assist",
+        "mae": 0.2032223912643938,
+        "bias": 0.02656757402875894
+      },
+      {
+        "component": "defcon",
+        "mae": 0.15073864825583308,
+        "bias": 0.016945604967125806
+      },
+      {
+        "component": "bonus",
+        "mae": 0.1479218523878437,
+        "bias": 0.004341534008683069
+      },
+      {
+        "component": "card",
+        "mae": 0.117907912242849,
+        "bias": -0.011918011825711445
+      },
+      {
+        "component": "conceded",
+        "mae": 0.11284765467857898,
+        "bias": -0.004102533298931619
+      },
+      {
+        "component": "saves",
+        "mae": 0.03418640282859243,
+        "bias": -0.0196158949485134
+      },
+      {
+        "component": "unmodeled (own goals / penalty misses / saves)",
+        "mae": 0.010130246020260492,
+        "bias": 0.004341534008683068
+      }
+    ],
+    "worst_predictions": [
+      {
+        "web_name": "Stach",
+        "position": "MID",
+        "team_short": "LEE",
+        "xp": 0.1941892045348511,
+        "actual_total_points": 14,
+        "residual": 13.805810795465149
+      },
+      {
+        "web_name": "Wirtz",
+        "position": "MID",
+        "team_short": "LIV",
+        "xp": 3.1156809853285603,
+        "actual_total_points": 16,
+        "residual": 12.88431901467144
+      },
+      {
+        "web_name": "Rashford",
+        "position": "MID",
+        "team_short": "MUN",
+        "xp": 1.956783519396298,
+        "actual_total_points": 14,
+        "residual": 12.043216480603702
+      },
+      {
+        "web_name": "Caicedo",
+        "position": "MID",
+        "team_short": "CHE",
+        "xp": 3.815409368156758,
+        "actual_total_points": 15,
+        "residual": 11.184590631843243
+      },
+      {
+        "web_name": "Rogers",
+        "position": "MID",
+        "team_short": "CHE",
+        "xp": 4.852054893208318,
+        "actual_total_points": 16,
+        "residual": 11.147945106791681
+      },
+      {
+        "web_name": "Kluivert",
+        "position": "MID",
+        "team_short": "BOU",
+        "xp": 3.060350528530055,
+        "actual_total_points": 14,
+        "residual": 10.939649471469945
+      },
+      {
+        "web_name": "Thiago",
+        "position": "FWD",
+        "team_short": "BRE",
+        "xp": 4.143794232953472,
+        "actual_total_points": 15,
+        "residual": 10.856205767046529
+      },
+      {
+        "web_name": "McGinn",
+        "position": "MID",
+        "team_short": "AVL",
+        "xp": 3.5786926820927185,
+        "actual_total_points": 14,
+        "residual": 10.421307317907281
+      },
+      {
+        "web_name": "Rulli",
+        "position": "GKP",
+        "team_short": "MCI",
+        "xp": 0.29463341541250365,
+        "actual_total_points": 10,
+        "residual": 9.705366584587496
+      },
+      {
+        "web_name": "Barnes",
+        "position": "MID",
+        "team_short": "NEW",
+        "xp": 5.525504412528341,
+        "actual_total_points": 15,
+        "residual": 9.474495587471658
+      },
+      {
+        "web_name": "Elvedi",
+        "position": "DEF",
+        "team_short": "LEE",
+        "xp": 4.686975353699497,
+        "actual_total_points": 14,
+        "residual": 9.313024646300503
+      },
+      {
+        "web_name": "Gusto",
+        "position": "DEF",
+        "team_short": "CHE",
+        "xp": 1.5839057852194995,
+        "actual_total_points": 10,
+        "residual": 8.4160942147805
+      },
+      {
+        "web_name": "Longstaff",
+        "position": "MID",
+        "team_short": "LEE",
+        "xp": 2.7492727465131983,
+        "actual_total_points": 11,
+        "residual": 8.2507272534868
+      },
+      {
+        "web_name": "Soler",
+        "position": "DEF",
+        "team_short": "BOU",
+        "xp": 0.21030185206603072,
+        "actual_total_points": 8,
+        "residual": 7.7896981479339695
+      },
+      {
+        "web_name": "Justin",
+        "position": "DEF",
+        "team_short": "LEE",
+        "xp": 4.303575729714552,
+        "actual_total_points": 12,
+        "residual": 7.696424270285448
+      }
+    ],
+    "ep_next_experiment": {
+      "available": true,
+      "n_players": 691,
+      "n_likely_starters": 206,
+      "models": {
+        "xp": {
+          "mae": 1.1596859789814602,
+          "starter_spearman": 0.19155190697065544,
+          "top10": 0.35,
+          "top20": 0.5625,
+          "captain_pts": 8.0
+        },
+        "ep_next": {
+          "mae": 1.1892908827785817,
+          "starter_spearman": 0.17158604938702365,
+          "top10": 0.275,
+          "top20": 0.5,
+          "captain_pts": 2.0
+        },
+        "blend": {
+          "mae": 1.1559086675663148,
+          "starter_spearman": 0.23845123208301355,
+          "top10": 0.35,
+          "top20": 0.5,
+          "captain_pts": 2.0
+        }
+      }
+    }
+  },
+  "league_results": {
+    "available": false,
+    "reason": "no data/manual_snapshots/18.json -- log this gameweek's standings/squads there (see data/manual/README.md) to get rival GW scores, captains and chips."
+  },
+  "override_log": {
+    "available": false,
+    "reason": "data/manual/override_log.json is empty or missing."
+  }
+}
