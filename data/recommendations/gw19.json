@@ -1,6 +1,6 @@
 {
   "gameweek": 19,
-  "frozen_at": "2027-01-01T11:06:21.549164+00:00",
+  "frozen_at": "2027-01-01T16:49:34.464136+00:00",
   "action": "transfer",
   "starting_xi": [
     {
@@ -83,8 +83,8 @@
   ],
   "captain_id": 480,
   "captain_name": "Gibbs-White",
-  "vice_captain_id": 4,
-  "vice_captain_name": "Gabriel",
+  "vice_captain_id": 124,
+  "vice_captain_name": "Groß",
   "transfers_in": [
     {
       "player_id": 480,
